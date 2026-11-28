@@ -53,13 +53,14 @@ dialog input,dialog select,dialog textarea{width:100%;font:inherit;font-size:16p
 #pt{width:100%;border-collapse:collapse;font-size:13px}#pt td{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.08);vertical-align:top}#pt td.r{text-align:right;white-space:nowrap}#pt td .n,#pt td.n{color:var(--sub);font-size:11px}
 #psortb button.on{background:var(--gold);color:#222}
 .chart{background:rgba(255,255,255,.04);border:1px solid rgba(231,194,106,.2);border-radius:14px;padding:10px 12px;margin:10px 0}.chart svg{width:100%;height:160px;display:block}.ct{font-size:13px;color:var(--gold);margin-bottom:6px}.ct small{color:var(--sub);margin-left:6px}.cl{display:flex;justify-content:space-between;font-size:11px;color:var(--sub);margin-top:4px}
+.arow{display:flex;gap:8px;align-items:flex-start;padding:7px 2px;border-bottom:1px solid rgba(255,255,255,.08);font-size:13px;color:var(--txt)!important;margin:0!important}.arow input{width:auto!important;margin-top:3px}.arow small{color:var(--sub)}
 </style></head><body>
 <header><h1>TRUMPET COLLECTION</h1><div class="sub">MY DISPLAY CABINET</div>
 <div class="stats" id="stats"></div>
 <div class="tools"><button id="add">＋ 楽器を追加</button><button id="exp">書き出し</button><label class="btn">読み込み<input type="file" id="imp" accept=".json" hidden></label></div>
 <div class="tools"><button id="tabC" class="on">コレクション</button><button id="tabH">取引履歴</button><button id="tabP">損益</button></div><div class="filter" id="filter"></div>
 </header>
-<main id="main"></main><main id="hist" hidden><div class="tools"><input id="q" placeholder="品名で検索（例：37）"><input id="nn" placeholder="品名"><input id="na" type="number" placeholder="金額（売り+ / 買い-）"><button id="nadd">記録</button></div><div id="hsum" class="stats"></div><div id="lnk" hidden></div><table id="ht"></table></main><main id="pl" hidden><div id="chartbox"></div><div id="psum" class="stats"></div><div class="filter" id="psortb"></div><table id="pt"></table></main>
+<main id="main"></main><main id="hist" hidden><div class="tools"><input id="q" placeholder="品名で検索（例：37）"><button id="auto">同名をつなぐ</button><input id="nn" placeholder="品名"><input id="na" type="number" placeholder="金額（売り+ / 買い-）"><button id="nadd">記録</button></div><div id="hsum" class="stats"></div><div id="lnk" hidden></div><table id="ht"></table></main><main id="pl" hidden><div id="chartbox"></div><div id="psum" class="stats"></div><div class="filter" id="psortb"></div><table id="pt"></table></main>
 <dialog id="dlg"><form method="dialog" id="f">
 <div class="prev" id="prev"></div>
 <label>名前<input name="name" required></label>
@@ -79,6 +80,8 @@ dialog input,dialog select,dialog textarea{width:100%;font:inherit;font-size:16p
 <label>日付（任意）<input name="date" type="date"></label>
 <label>順番（1〜<span id="tmax"></span>、変えると並びが移動）<input name="pos" type="number" inputmode="numeric"></label>
 <div class="dlgbtns"><button type="button" class="danger" id="tdel">削除</button><span><button type="button" id="tcan">キャンセル</button> <button value="ok">保存</button></span></div></form></dialog>
+<dialog id="adlg"><div style="font-size:13px;color:var(--gold)">同名の買い→売り 候補</div><div class="n" style="font-size:11px;color:var(--sub);margin:4px 0">チェックした組だけつなぎます</div><div id="alist" style="max-height:60vh;overflow:auto"></div>
+<div class="dlgbtns"><button type="button" id="aall">全部外す</button><span><button type="button" id="acan">キャンセル</button> <button type="button" id="aok">つなぐ</button></span></div></dialog>
 <script>
 //ICONS-START
 const PAL={gold:{m:'#F2C14E',d:'#A87A1E',h:'#FFF0B8'},silver:{m:'#DCE2EA',d:'#7E8A99',h:'#FFFFFF'},raw:{m:'#C98B4C',d:'#76491F',h:'#EDBE8E'},plastic:{m:'#E8555A',d:'#9E2B30',h:'#FFB8BA'}};
@@ -192,6 +195,14 @@ if(to!==tEdit){st.tx.splice(tEdit,1);st.tx.splice(to,0,x)}recum(Math.min(to,tEdi
 $('#tcan').onclick=()=>$('#tdlg').close();
 $('#tdel').onclick=()=>{if(confirm('この取引を削除しますか？')){st.tx.splice(tEdit,1);recum(tEdit);save();hist();render();$('#tdlg').close()}};
 document.addEventListener('click',e=>{const td=e.target.closest('#ht td');if(!td||e.target.closest('button')||sel)return;const tr=td.parentElement;const n=+tr.dataset.n;if(n)openT(n)});
+let AC=[];
+$('#auto').onclick=()=>{const norm=s=>s.toLowerCase().replace(/[\s\-ー・]/g,''),used=new Set();AC=[];
+st.tx.forEach(b=>{if(b.amt>=0||b.g)return;const s=st.tx.find(y=>y.n>b.n&&y.amt>0&&!y.g&&!used.has(y.n)&&norm(y.name)===norm(b.name));if(s){used.add(s.n);AC.push([b,s])}});
+if(!AC.length){alert('同じ名前の候補はありませんでした');return}
+$('#alist').innerHTML=AC.map(([b,s],i)=>{const pf=s.amt+b.amt;return `<label class="arow"><input type="checkbox" data-a="${i}" checked><span>${b.n}→${s.n} ${esc(b.name)}<br><small>${fmt(-b.amt)} → ${fmt(s.amt)}　<b class="${pf>=0?'p':'m'}">${pf>=0?'+':''}${fmt(pf)}</b></small></span></label>`}).join('');$('#adlg').showModal()};
+$('#aall').onclick=()=>{const c=[...document.querySelectorAll('#alist input')],on=c.some(x=>x.checked);c.forEach(x=>x.checked=!on);$('#aall').textContent=on?'全部入れる':'全部外す'};
+$('#acan').onclick=()=>$('#adlg').close();
+$('#aok').onclick=()=>{let k=0;document.querySelectorAll('#alist input').forEach(x=>{if(x.checked){const[b,s]=AC[+x.dataset.a];b.g=s.g=nextG();k++}});save();hist();$('#adlg').close();if(k)alert(`${k} 組つなぎました`)};
 const tab=w=>{sel=null;$('#main').hidden=$('#filter').hidden=w!=='c';$('#hist').hidden=w!=='h';$('#pl').hidden=w!=='p';['c','h','p'].forEach(k=>$('#tab'+k.toUpperCase()).classList.toggle('on',w===k));if(w==='h')hist();if(w==='p')pairs()};
 $('#tabC').onclick=()=>tab('c');$('#tabH').onclick=()=>tab('h');$('#tabP').onclick=()=>tab('p');
 render();
